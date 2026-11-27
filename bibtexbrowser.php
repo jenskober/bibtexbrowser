@@ -1019,6 +1019,47 @@ function char2html_case_sensitive($line,$latexmodifier,$char,$entitiyfragment) {
   return $line;
 }
 
+/** table of accented letters that have no dedicated handling in char2html.
+ * Format: LaTeX accent command => array(letter => Unicode code point).
+ * Symbol accents (' ` " ^ ~ = .) may be written \=a or \={a}, letter accents (u v H k c r d) only \u a or \u{a}.
+ */
+function latexaccents_table() {
+  return array(
+    "'" => array('s'=>0x15B,'S'=>0x15A,'z'=>0x17A,'Z'=>0x179,'l'=>0x13A,'L'=>0x139,'r'=>0x155,'R'=>0x154,'g'=>0x1F5),
+    '^' => array('c'=>0x109,'C'=>0x108,'g'=>0x11D,'G'=>0x11C,'h'=>0x125,'H'=>0x124,'j'=>0x135,'J'=>0x134,'s'=>0x15D,'S'=>0x15C,'w'=>0x175,'W'=>0x174,'y'=>0x177,'Y'=>0x176),
+    '~' => array('i'=>0x129,'I'=>0x128,'u'=>0x169,'U'=>0x168),
+    '=' => array('a'=>0x101,'A'=>0x100,'e'=>0x113,'E'=>0x112,'i'=>0x12B,'I'=>0x12A,'o'=>0x14D,'O'=>0x14C,'u'=>0x16B,'U'=>0x16A),
+    '.' => array('c'=>0x10B,'C'=>0x10A,'e'=>0x117,'E'=>0x116,'g'=>0x121,'G'=>0x120,'z'=>0x17C,'Z'=>0x17B,'I'=>0x130),
+    'u' => array('a'=>0x103,'A'=>0x102,'e'=>0x115,'E'=>0x114,'g'=>0x11F,'G'=>0x11E,'i'=>0x12D,'I'=>0x12C,'o'=>0x14F,'O'=>0x14E,'u'=>0x16D,'U'=>0x16C),
+    'H' => array('o'=>0x151,'O'=>0x150,'u'=>0x171,'U'=>0x170),
+    'k' => array('a'=>0x105,'A'=>0x104,'e'=>0x119,'E'=>0x118,'i'=>0x12F,'I'=>0x12E,'u'=>0x173,'U'=>0x172),
+    'r' => array('u'=>0x16F,'U'=>0x16E),
+    'c' => array('g'=>0x123,'G'=>0x122,'k'=>0x137,'K'=>0x136,'l'=>0x13C,'L'=>0x13B,'n'=>0x146,'N'=>0x145,'r'=>0x157,'R'=>0x156,'t'=>0x163,'T'=>0x162),
+    'v' => array('a'=>0x1CE,'A'=>0x1CD,'g'=>0x1E7,'G'=>0x1E6,'h'=>0x21F,'H'=>0x21E,'i'=>0x1D0,'I'=>0x1CF,'j'=>0x1F0,'k'=>0x1E9,'K'=>0x1E8,'o'=>0x1D2,'O'=>0x1D1,'u'=>0x1D4,'U'=>0x1D3),
+    'd' => array('a'=>0x1EA1,'A'=>0x1EA0,'e'=>0x1EB9,'E'=>0x1EB8,'i'=>0x1ECB,'I'=>0x1ECA,'o'=>0x1ECD,'O'=>0x1ECC,'u'=>0x1EE5,'U'=>0x1EE4),
+  );
+}
+
+/** converts the accents of latexaccents_table() to numeric HTML entities.
+ * Braces around the whole accent group are left alone (they are removed later, if at all). */
+function latexaccents2html($line) {
+  foreach (latexaccents_table() as $modifier => $letters) {
+    $m = preg_quote($modifier, '/');
+    $symbol = !ctype_alpha($modifier);
+    foreach ($letters as $letter => $codepoint) {
+      if ($symbol) {
+        // \.z, \. z, \.{z}
+        $pattern = '/\\\\'.$m.'(?:\s*\{\s*'.$letter.'\s*\}|\s*'.$letter.')/';
+      } else {
+        // \u{g}, \u g -- but not \ug, which is a different command
+        $pattern = '/\\\\'.$m.'(?:\s*\{\s*'.$letter.'\s*\}|\s+'.$letter.'(?![a-zA-Z]))/';
+      }
+      $line = preg_replace($pattern, '&#'.$codepoint.';', $line);
+    }
+  }
+  return $line;
+}
+
 /** converts latex chars to HTML entities.
 (I still look for a comprehensive translation table from late chars to html, better than [[http://isdc.unige.ch/Newsletter/help.html]])
  */
@@ -1079,7 +1120,7 @@ function latex2html($line, $do_clean_extra_bracket=true) {
   // see http://en.wikibooks.org/wiki/LaTeX/Accents
   // " the letters "i" and "j" require special treatment when they are given accents because it is often desirable to replace the dot with the accent. For this purpose, the commands \i and \j can be used to produce dotless letters."
   // \i / \j directly after an accent command: drop the backslash so char2html can combine them
-  $line = preg_replace('/(\\\\[\'`"^~]\s*\{?)\\\\([ij])(?![a-zA-Z])/', '\\1\\2', $line);
+  $line = preg_replace('/(\\\\(?:[\'`"^~=.]|[uvHkcrdb])\s*\{?)\\\\([ij])(?![a-zA-Z])/', '\\1\\2', $line);
 
   $line = char2html($line,"'",'a',"acute");
   $line = char2html($line,"'",'c',"acute");
@@ -1106,6 +1147,10 @@ function latex2html($line, $do_clean_extra_bracket=true) {
   $line = char2html($line,'"','o',"uml");
   $line = char2html($line,'"','u',"uml");
   $line = char2html($line,'"','y',"uml");
+  // NOTE: \"s -> ß is not standard LaTeX. In plain LaTeX, \"s would be an "s" with a diaeresis (s̈),
+  // which has no precomposed Unicode character. The shortcut "s for ß only exists with the German
+  // babel option (\usepackage[ngerman]{babel}), and it is written without a backslash.
+  // We keep this rule because some .bib files might use \"s to mean ß.
   $line = char2html($line,'"','s',"zlig");
 
   $line = char2html($line,'^','a',"circ");
@@ -1129,26 +1174,33 @@ function latex2html($line, $do_clean_extra_bracket=true) {
   $line = char2html($line,'v','t',"caron");
   $line = char2html($line,'v','z',"caron");
   
+  // further accents (breve, double acute, dot, macron, ogonek, dot below, ...)
+  // and additional letter/accent combinations
+  $line = latexaccents2html($line);
+
   // bare \i and \j (dotless i and dotless j)
   $line = preg_replace('/\\\\i(?![a-zA-Z])(\{\})?/', '&#305;', $line);
   $line = preg_replace('/\\\\j(?![a-zA-Z])(\{\})?/', '&#567;', $line);
 
-  $line = str_replace('\\ae','&aelig;', $line);
-  $line = str_replace('\\ss','&szlig;', $line);
+  // special letters. The (?![a-zA-Z]) lookahead makes sure that we only match the whole command
+  // (e.g. \oe must not become \o + e, and \l must not eat \lambda).
+  // Longer commands are listed first; a following {} or whitespace belongs to the command (as in TeX).
+  $letters = array(
+    'oe' => '&oelig;', 'OE' => '&OElig;',
+    'ae' => '&aelig;', 'AE' => '&AElig;',
+    'aa' => '&aring;', 'AA' => '&Aring;',
+    'ss' => '&szlig;',
+    'dj' => '&#273;',  'DJ' => '&#272;',
+    'ng' => '&#331;',  'NG' => '&#330;',
+    'dh' => '&eth;',   'DH' => '&ETH;',
+    'th' => '&thorn;', 'TH' => '&THORN;',
+    'o' => '&oslash;', 'O' => '&Oslash;',
+    'l' => '&#322;',   'L' => '&#321;',
+  );
+  foreach ($letters as $cmd => $entity) {
+    $line = preg_replace('/\\\\'.$cmd.'(?![a-zA-Z])(?:\{\}|\s+)?/', $entity, $line);
+  }
 
-  $line = str_replace('\\o','&oslash;', $line);
-  $line = str_replace('\\O','&Oslash;', $line);
-  $line = str_replace('\\aa','&aring;', $line);
-  $line = str_replace('\\AA','&Aring;', $line);
-
-  $line = str_replace('\\l','&#322',$line);
-  $line = str_replace('\\L','&#321',$line);
-  $line = str_replace('\\k{a}','&#261',$line);
-  $line = str_replace('\\\'{c}','&#263',$line);
-
-  $line = str_replace('\\v{c}','&#269',$line);
-  $line = str_replace('\\v{C}','&#268',$line);
-  
   // handling \textsuperscript{....} FAILS if there still are nested {}
   $line = preg_replace('/\\\\textsuperscript\{(.*)\}/U','<sup>\\1</sup>', $line);
   
