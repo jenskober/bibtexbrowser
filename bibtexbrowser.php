@@ -1078,7 +1078,8 @@ function latex2html($line, $do_clean_extra_bracket=true) {
   // for instance \`\i
   // see http://en.wikibooks.org/wiki/LaTeX/Accents
   // " the letters "i" and "j" require special treatment when they are given accents because it is often desirable to replace the dot with the accent. For this purpose, the commands \i and \j can be used to produce dotless letters."
-  $line = preg_replace('/\\\\([ij])/i','\\1', $line);
+  // \i / \j directly after an accent command: drop the backslash so char2html can combine them
+  $line = preg_replace('/(\\\\[\'`"^~]\s*\{?)\\\\([ij])(?![a-zA-Z])/', '\\1\\2', $line);
 
   $line = char2html($line,"'",'a',"acute");
   $line = char2html($line,"'",'c',"acute");
@@ -1127,6 +1128,10 @@ function latex2html($line, $do_clean_extra_bracket=true) {
   $line = char2html($line,'v','s',"caron");
   $line = char2html($line,'v','t',"caron");
   $line = char2html($line,'v','z',"caron");
+  
+  // bare \i and \j (dotless i and dotless j)
+  $line = preg_replace('/\\\\i(?![a-zA-Z])(\{\})?/', '&#305;', $line);
+  $line = preg_replace('/\\\\j(?![a-zA-Z])(\{\})?/', '&#567;', $line);
 
   $line = str_replace('\\ae','&aelig;', $line);
   $line = str_replace('\\ss','&szlig;', $line);
