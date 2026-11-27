@@ -132,6 +132,8 @@ if (defined('ENCODING')) {
 @define('BIBTEXBROWSER_GSID_LINKS',true);
 // do we add [code] links ?
 @define('BIBTEXBROWSER_CODE_LINKS',false);
+// do we add [supplement] links ?
+@define('BIBTEXBROWSER_SUPPLEMENT_LINKS',false);
 // do we add [data] links ?
 @define('BIBTEXBROWSER_DATA_LINKS',false);
 // do we add [video] links ?
@@ -1078,7 +1080,6 @@ function latex2html($line, $do_clean_extra_bracket=true) {
   // " the letters "i" and "j" require special treatment when they are given accents because it is often desirable to replace the dot with the accent. For this purpose, the commands \i and \j can be used to produce dotless letters."
   $line = preg_replace('/\\\\([ij])/i','\\1', $line);
 
-
   $line = char2html($line,"'",'a',"acute");
   $line = char2html($line,"'",'c',"acute");
   $line = char2html($line,"'",'e',"acute");
@@ -1466,7 +1467,16 @@ class BibEntry {
     }
     return '';
   }
-  
+
+  /** returns "[supplement]" link for the entry */
+  function getSupplementLink($iconurl=NULL) {
+    $str = $this->getIconOrTxt('supplement',$iconurl);
+    if ($this->hasField('supplement')) {
+        return '<a'.get_target().' href="'.$this->getField('supplement').'">'.$str.'</a>';
+    }
+    return '';
+  }
+
   /** returns "[data]" link for the entry */
   function getDataLink($iconurl=NULL) {
     $str = $this->getIconOrTxt('data',$iconurl);
@@ -2095,7 +2105,7 @@ class BibEntry {
 
     // Fields that should be hyperlinks
     // the order matters
-    $hyperlinks = array('url' => '%O', 'webpage' => '%O', 'file' => '%O', 'pdf' => '%O', 'doi' => 'https://doi.org/%O', 'gsid' => 'https://scholar.google.com/scholar?cites=%O', 'video' => '%O', 'code' => '%O');
+    $hyperlinks = array('url' => '%O', 'webpage' => '%O', 'file' => '%O', 'pdf' => '%O', 'doi' => 'https://doi.org/%O', 'gsid' => 'https://scholar.google.com/scholar?cites=%O', 'code' => '%O', 'supplement' => '%O', 'data' => '%O', 'video' => '%O');
 
     $vals = array();
     foreach ($hyperlinks as $field => $url) {
@@ -2234,6 +2244,11 @@ function bib2links_default($bibentry) {
 
   if (c('BIBTEXBROWSER_CODE_LINKS')) {
     $link = $bibentry->getCodeLink();
+    if ($link != '') { $links[] = $link; };
+  }
+  
+  if (c('BIBTEXBROWSER_SUPPLEMENT_LINKS')) {
+    $link = $bibentry->getSupplementLink();
     if ($link != '') { $links[] = $link; };
   }
   
